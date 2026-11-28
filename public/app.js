@@ -192,6 +192,7 @@ const COLS = [
   ['carrier', '陸送会社', 'center'],
   ['notes', 'メモ', 'wrap'],
   ['plate_no', '登録番号'],
+  ['plate_no_new', '変更後の登録番号'],
   ['created_at', '登録日'],
   ['plate_requests', 'ナンバー外し回数', 'center'],
 ];
@@ -209,7 +210,11 @@ const LAYOUTS = {
 // ナンバー外し依頼の選択中は、登録番号を車名の近く（グレードの位置）に出し、グレードは登録番号の位置に入れ替える
 const SWAP_IN_PLATE_MODE = { grade: 'plate_no', plate_no: 'grade' };
 const layout = () => (state.plateMode
-  ? LAYOUTS[1].map((keys) => keys.map((k) => SWAP_IN_PLATE_MODE[k] ?? k))
+  ? LAYOUTS[1].map((keys) => {
+    const sw = keys.map((k) => SWAP_IN_PLATE_MODE[k] ?? k).filter((k) => k !== 'plate_no_new');
+    sw.splice(sw.indexOf('plate_no') + 1, 0, 'plate_no_new'); // 変更後の登録番号は、登録番号のすぐ右に
+    return sw;
+  })
   : LAYOUTS[1]);
 const sortState = { key: 'id', dir: -1 };
 // 並び替え用の値（マイルは km に換算して比較）
@@ -455,7 +460,7 @@ document.addEventListener('click', (e) => {
 
 // ---- 一覧での直接編集（ダブルクリック／ダブルタップ） ----
 const EDITABLE = new Set(['first_reg', 'name', 'grade', 'chassis_no', 'color', 'color_code', 'mileage', 'own_date', 'venue',
-  'event_date', 'shipped_date', 'carrier', 'purchase_price', 'landing_price', 'list_price', 'has_warranty', 'has_manual', 'notes', 'plate_no']);
+  'event_date', 'shipped_date', 'carrier', 'purchase_price', 'landing_price', 'list_price', 'has_warranty', 'has_manual', 'notes', 'plate_no', 'plate_no_new']);
 const DATE_KEYS = new Set(['own_date', 'event_date', 'shipped_date']);
 const VENUES = ['名古屋', '静岡', '廃車'];
 const CARRIERS = ['シンセイ①', 'シンセイ②', 'シンセイ③', 'シンセイ④', 'タカラ', '自社'];
@@ -793,8 +798,12 @@ $('#plate-ok').addEventListener('click', async () => {
   // チェックした車両すべて（検索で見えなくなったものも）を、表の並び順で印刷する
   const items = sortedItems(plateChecked());
   if (!items.length) { toast('ナンバーを外す車両にチェックを入れてください', true); return; }
-  const noPlate = items.filter((it) => !String(it.plate_no || '').trim()).length;
-  if (!openPdfWindow(items, PLATE_FIELDS, 'ナンバー外し依頼', { big: true, showFilter: false, portrait: true })) return;
+  const noPlate = items.filter((it) => !String(it.plate_no || '').trim() && !String(it.plate_no_new || '').trim()).length;
+  // 登録番号が変わった車両があるときだけ、PDFに「変更後の登録番号」の列を足す
+  const fields = items.some((it) => String(it.plate_no_new || '').trim())
+    ? PLATE_FIELDS.flatMap((f) => (f[0] === 'plate_no' ? [f, ['plate_no_new', '変更後の登録番号']] : [f]))
+    : PLATE_FIELDS;
+  if (!openPdfWindow(items, fields, 'ナンバー外し依頼', { big: true, showFilter: false, portrait: true })) return;
   setPlateMode(false);
   // PDF を出した車両の「ナンバー外し回数」を 1 つ増やす
   try {

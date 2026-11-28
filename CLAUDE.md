@@ -11,7 +11,7 @@
 - `src/auth.js` … ID・パスワードのログイン。シークレット `LOGIN_ID` / `LOGIN_PASSWORD`(6文字以上) / `SESSION_SECRET`(32文字以上)
 - `src/lib.js` … 入力チェック、`ensureSchema`（列の自動追加・テーブル自動作成。D1 コンソールでの作業は不要）
 - `src/api/items.js`, `item.js` … 在庫の一覧・登録・更新・削除
-- `src/api/import.js` … 在庫CSV取り込み（車台番号が同じ車両は上書きしない。予定価格・グレードだけ上書き可）
+- `src/api/import.js` … 在庫CSV取り込み（車台番号が同じ車両は上書きしない。予定価格・グレードだけ上書き可。登録番号は、空なら入れ、変わっていたら元を残して `plate_no_new`（変更後の登録番号）に入れる）
 - `src/api/market.js` … AA結果（オークション結果）の取り込み・一覧・相場表示。`/api/market-replace`（全部消して入れ直す）・`/api/market-summary`（件数確認）は Claude 用
 - `src/api/backup.js` … 全データのバックアップ（JSON）と、空のサイトへの復元
 - `src/api/ocr_plate.js` … コーションプレート写真から車台番号・カラーコード読み取り（Workers AI）

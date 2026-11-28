@@ -443,3 +443,6 @@ button, .scan-btn, .date-box, .menu, .mic, .toggle { border-radius: 0 !important
 body.plate-mode { --bg: #e3eefc; }
 @media (prefers-color-scheme: dark) { body.plate-mode { --bg: #14233a; } }
 body.plate-mode .plate-bar { background: #fff; }
+
+/* 変更後の登録番号が入っているセルは、太字の紺で目立たせる */
+#tbl td[data-key="plate_no_new"]:not(:empty) { font-weight: 700; color: var(--accent); }

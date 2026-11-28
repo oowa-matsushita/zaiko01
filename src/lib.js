@@ -3,7 +3,7 @@
 export const FIELDS = [
   'name', 'grade', 'first_reg', 'chassis_no', 'color', 'color_code', 'mileage', 'mileage_unit',
   'sales_points', 'has_warranty', 'has_manual',
-  'own_company', 'own_date', 'venue', 'event_date', 'shipped_date', 'carrier', 'landing_price', 'plate_no',
+  'own_company', 'own_date', 'venue', 'event_date', 'shipped_date', 'carrier', 'landing_price', 'plate_no', 'plate_no_new',
   'model_no', 'category', 'condition_rank', 'quantity',
   'purchase_date', 'purchase_price', 'supplier', 'location', 'list_price',
   'status', 'sold_date', 'sold_price', 'fees', 'notes',
@@ -38,6 +38,7 @@ const ADDED_COLUMNS = {
   carrier: 'TEXT',       // 陸送会社
   grade: 'TEXT',         // グレード
   plate_no: 'TEXT',      // 登録番号（ナンバープレート。例：名古屋 300 あ 12-34）
+  plate_no_new: 'TEXT',  // 変更後の登録番号（登録番号が変わったとき、元の登録番号は plate_no に残し、新しい方をここに入れる）
   plate_requests: 'INTEGER NOT NULL DEFAULT 0', // ナンバー外し依頼を出した回数（POST /api/plate-request で +1）
 };
 let schemaReady = null;
