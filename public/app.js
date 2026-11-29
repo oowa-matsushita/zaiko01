@@ -209,7 +209,15 @@ const LAYOUTS = {
 // 表示は1段（横長）のみ
 // ナンバー外し依頼の選択中は、登録番号を車名の近く（グレードの位置）に出し、グレードは登録番号の位置に入れ替える
 const SWAP_IN_PLATE_MODE = { grade: 'plate_no', plate_no: 'grade' };
-const layout = () => (state.plateMode
+// ---- 表に出す列（利用者が選ぶ。ブラウザごとに覚える） ----
+// No. と車名はいつも表示。ナンバー外し依頼の選択中は、登録番号・変更後の登録番号もいつも表示
+const ALWAYS_SHOWN = new Set(['id', 'name']);
+const PLATE_MODE_SHOWN = new Set(['plate_no', 'plate_no_new']);
+let hiddenCols = new Set();
+try { hiddenCols = new Set(JSON.parse(localStorage.getItem('zaiko-hidden-cols') || '[]')); } catch { /* 既定は全部表示 */ }
+const isShown = (k) => ALWAYS_SHOWN.has(k) || (state.plateMode && PLATE_MODE_SHOWN.has(k)) || !hiddenCols.has(k);
+const layout = () => layoutAll().map((keys) => keys.filter((e) => isShown(e.split('*')[0])));
+const layoutAll = () => (state.plateMode
   ? LAYOUTS[1].map((keys) => {
     const sw = keys.map((k) => SWAP_IN_PLATE_MODE[k] ?? k).filter((k) => k !== 'plate_no_new');
     sw.splice(sw.indexOf('plate_no') + 1, 0, 'plate_no_new'); // 変更後の登録番号は、登録番号のすぐ右に
@@ -307,8 +315,8 @@ const spec = (e) => { const [k, n] = e.split('*'); return { k, span: Number(n) |
 const colspanAttr = (n) => (n > 1 ? ` colspan="${n}"` : '');
 
 // 横スクロールしても左に固定する列（No.・初度登録・車名の3列）
-const FREEZE = 3;
-const fzClass = (r, i) => { const col = r === 0 ? i : i + 1; return col < FREEZE ? ` fz fz${col}` : ''; };
+const freezeCount = () => layout()[0].indexOf('name') + 1; // No.・（初度登録）・車名 まで
+const fzClass = (r, i) => { const col = r === 0 ? i : i + 1, n = freezeCount(); return col < n ? ` fz fz${col}${col === n - 1 ? ' fz-last' : ''}` : ''; };
 
 function renderHead() {
   const rows = layout();
@@ -623,7 +631,8 @@ const REQ_FIELDS = [
 ];
 const DATE_FIELDS_REQ = new Set(['own_date', 'event_date', 'shipped_date']);
 // 一覧印刷はすべての項目（No. は通し番号）
-const LIST_FIELDS = COLS.filter(([k]) => k !== 'id' && k !== 'plate_requests').map(([k, l]) => [k, l]);
+// 一覧印刷は、表に出している列だけ（No. は通し番号、ナンバー外し回数は出さない）
+const listFields = () => layout()[0].filter((k) => k !== 'id' && k !== 'plate_requests').map((k) => [k, COL[k].label]);
 const WIDE_FIELDS = new Set(['notes']);
 const CENTER_FIELDS = new Set(['venue', 'carrier', 'has_warranty', 'has_manual']);
 const reqVal = (it, k) => k === 'mileage' ? (fmtMileage(it) ?? '')
@@ -822,7 +831,44 @@ $('#btn-request').addEventListener('click', (e) => {
   e.stopPropagation();
   reqMenu.hidden = !reqMenu.hidden;
 });
-document.addEventListener('click', () => { reqMenu.hidden = true; });
+document.addEventListener('click', () => { reqMenu.hidden = true; colsMenu.hidden = true; $('#btn-cols').setAttribute('aria-expanded', 'false'); });
+
+// ---- 表示する列の選択 ----
+const colsMenu = $('#cols-menu');
+const CHOOSABLE = COLS.filter(([k]) => !ALWAYS_SHOWN.has(k));
+function renderColsMenu() {
+  const n = CHOOSABLE.filter(([k]) => hiddenCols.has(k)).length;
+  $('#btn-cols').textContent = n ? `☰ 表示する列（${n}列 非表示）` : '☰ 表示する列';
+  $('#btn-cols').classList.toggle('active', n > 0);
+  colsMenu.innerHTML = `<p class="cols-note">表に出す列にチェック（No.と車名はいつも表示）</p>
+    <div class="cols-list">${CHOOSABLE.map(([k, l]) => `<label><input type="checkbox" data-col="${k}"${hiddenCols.has(k) ? '' : ' checked'}> ${esc(l)}</label>`).join('')}</div>
+    <div class="cols-actions"><button type="button" data-cols="all">すべて表示</button><button type="button" data-cols="close" class="primary">閉じる</button></div>`;
+}
+function saveCols() {
+  try { localStorage.setItem('zaiko-hidden-cols', JSON.stringify([...hiddenCols])); } catch { /* 無視 */ }
+  renderColsMenu();
+  render({ total: state.total });
+}
+$('#btn-cols').addEventListener('click', (e) => {
+  e.stopPropagation();
+  reqMenu.hidden = true;
+  colsMenu.hidden = !colsMenu.hidden;
+  $('#btn-cols').setAttribute('aria-expanded', String(!colsMenu.hidden));
+});
+colsMenu.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const b = e.target.closest('[data-cols]');
+  if (b?.dataset.cols === 'close') { colsMenu.hidden = true; $('#btn-cols').setAttribute('aria-expanded', 'false'); }
+  if (b?.dataset.cols === 'all') { hiddenCols.clear(); saveCols(); }
+});
+colsMenu.addEventListener('change', (e) => {
+  const c = e.target.closest('[data-col]');
+  if (!c) return;
+  if (c.checked) hiddenCols.delete(c.dataset.col); else hiddenCols.add(c.dataset.col);
+  saveCols();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !colsMenu.hidden) { colsMenu.hidden = true; $('#btn-cols').setAttribute('aria-expanded', 'false'); } });
+renderColsMenu();
 reqMenu.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-req]');
   if (!b) return;
@@ -969,7 +1015,7 @@ form.addEventListener('input', (e) => e.target.classList?.remove('filled'));
 $('#btn-print').addEventListener('click', () => {
   const items = sortedItems();
   if (!items.length) { toast('表に車両がありません', true); return; }
-  openPdfWindow(items, LIST_FIELDS, '在庫一覧');
+  openPdfWindow(items, listFields(), '在庫一覧');
 });
 
 // ---- 出庫前のみ表示（出庫日が今日以降、または未定の車両だけ） ----
@@ -1012,7 +1058,7 @@ function fitTable() {
 }
 // 固定列の左位置を、実際の列幅から計算する
 function updateFreeze() {
-  const ths = [...document.querySelectorAll('#tbl thead tr:first-child th')].slice(0, FREEZE);
+  const ths = [...document.querySelectorAll('#tbl thead tr:first-child th')].slice(0, freezeCount());
   let left = 0;
   ths.forEach((th, i) => {
     $('#tbl').style.setProperty(`--fz${i}`, left + 'px');
