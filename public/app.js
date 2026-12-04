@@ -32,7 +32,7 @@ try {
   // 出庫前のみ表示は既定でオン（自分でオフにした場合だけオフのまま）
   state.beforeShip = localStorage.getItem('zaiko-before-ship-v2') !== '0';
   state.own = ['done', 'wait'].includes(localStorage.getItem('zaiko-own')) ? localStorage.getItem('zaiko-own') : '';
-  state.venue = ['名古屋', '静岡'].includes(localStorage.getItem('zaiko-venue')) ? localStorage.getItem('zaiko-venue') : '';
+  state.venue = ['名古屋', '静岡', '廃車', 'none'].includes(localStorage.getItem('zaiko-venue')) ? localStorage.getItem('zaiko-venue') : '';
   state.carrier = localStorage.getItem('zaiko-carrier') || '';
   state.months = ['3', '6'].includes(localStorage.getItem('zaiko-mk-months')) ? localStorage.getItem('zaiko-mk-months') : ''; // 実績の期間
 } catch { /* 既定はオフ */ }
@@ -653,7 +653,7 @@ function filterLabel() {
   if (state.beforeShip) f.push('出庫前のみ');
   if (state.own === 'done') f.push('自社名済');
   if (state.own === 'wait') f.push('自社名待ち');
-  if (state.venue) f.push(`会場 ${state.venue}`);
+  if (state.venue) f.push(`会場 ${state.venue === 'none' ? '空欄' : state.venue}`);
   if (state.carrier) f.push(`陸送会社 ${state.carrier === 'none' ? '未選択' : state.carrier}`);
   if (state.q) f.push(`検索「${state.q}」`);
   return f.join('／');

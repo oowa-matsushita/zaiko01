@@ -42,7 +42,10 @@ export async function onRequestGet({ request, env }) {
   const carrier = p.get('carrier');
   if (carrier === 'none') where.push("(carrier IS NULL OR carrier = '')");
   else if (carrier) { where.push(`carrier = ?${args.length + 1}`); args.push(carrier); }
+  // 会場で絞り込み（venue=none は会場が空欄の車両）
+  if (p.get('venue') === 'none') where.push("(venue IS NULL OR venue = '')");
   for (const f of ['event_date', 'shipped_date', 'venue']) {
+    if (f === 'venue' && p.get(f) === 'none') continue;
     const v = p.get(f);
     if (v) { where.push(`${f} = ?${args.length + 1}`); args.push(v); }
   }
