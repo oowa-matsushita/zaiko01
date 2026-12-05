@@ -1176,6 +1176,17 @@ const MK_COLS = [
 const MK_DEFAULT = () => ({ own: { key: 'year', dir: 'desc' }, sim: { key: 'year', dir: 'desc' } }); // 初期は年式の新しい順
 let mkSort = MK_DEFAULT();
 let mkVenue = ''; // 吹き出しの会場の絞り込み（''＝すべて）
+let mkCut = ''; // 切り口（''＝すべて／year＝同じ年式／grade＝同じグレード／yg＝年式×グレード）
+// グレードの比べ方：全角半角・大文字小文字・空白・記号の違いは無視する
+const gradeNorm = (g) => String(g || '').normalize('NFKC').toUpperCase().replace(/[\s・･\-_.,/()（）]/g, '');
+const yearOnly = (v) => { const k = yearKey({ year: v }); return k == null ? null : Math.floor(k / 100); };
+// 在庫の車両と同じ年式（年だけ。月は見ない）・同じグレードかどうか
+function mkCutTest(it) {
+  const y = yearOnly(it.first_reg), g = gradeNorm(it.grade);
+  const sameY = (r) => y != null && yearOnly(r.year) === y;
+  const sameG = (r) => !!g && gradeNorm(r.grade) === g;
+  return { y, g, year: sameY, grade: sameG, yg: (r) => sameY(r) && sameG(r) };
+}
 let mkCur = null; // 表示中の { it, d }
 function sortedRows(list, sort) {
   if (!sort) return list;
@@ -1201,7 +1212,9 @@ function marketHtml(it, d) {
   const venues = [...new Set([...d.own, ...d.similar].map((r) => r.venue).filter(Boolean))];
   if (mkVenue && !venues.includes(mkVenue)) mkVenue = '';
   const pick = (list) => (mkVenue ? list.filter((r) => r.venue === mkVenue) : list);
-  const own = pick(d.own), sim = pick(d.similar);
+  const ct = mkCutTest(it);
+  const simV = pick(d.similar); // 会場だけで絞った同じ型式の実績（切り口ボタンの件数に使う）
+  const own = pick(d.own), sim = mkCut ? simV.filter(ct[mkCut]) : simV;
   const all = [...d.own, ...d.similar];
   const cols = MK_COLS.filter((c) => all.some((r) => c[2](r) !== ''));
   const row = (r) => `<tr class="${/落札/.test(r.result || '') ? '' : 'mk-unsold'}">${cols.map((c) => `<td class="${c[4]}">${c[2](r)}</td>`).join('')}</tr>`;
@@ -1216,14 +1229,25 @@ function marketHtml(it, d) {
       <button type="button" class="mk-dir" data-t="${t}">${sort?.dir === 'asc' ? '▲ 昇順' : '▼ 降順'}</button></div>`;
     return `${bar}<table class="mk-tbl ${cls}">${head}${sortedRows(list, sort).map(row).join('')}</table>`;
   };
-  const stat = mkVenue ? mkStat(sim) : d.stat;
+  const stat = mkVenue || mkCut ? mkStat(sim) : d.stat;
+  // 切り口ボタン：この車両の年式・グレードと同じ実績に絞る（件数つき）
+  const yLabel = ct.y == null ? '' : (shortWareki(it.first_reg).replace(/\/\d+$/, '') || String(ct.y));
+  const cuts = [['', 'すべて', simV.length, true],
+    ['year', `年式${yLabel ? `（${esc(yLabel)}）` : ''}`, ct.y != null ? simV.filter(ct.year).length : 0, ct.y != null],
+    ['grade', `グレード${it.grade ? `（${esc(it.grade)}）` : ''}`, ct.g ? simV.filter(ct.grade).length : 0, !!ct.g],
+    ['yg', '年式×グレード', ct.y != null && ct.g ? simV.filter(ct.yg).length : 0, ct.y != null && !!ct.g]];
+  const why = (k) => (k === 'grade' || (k === 'yg' && ct.y != null) ? 'この車両のグレードが空です' : 'この車両の初度登録が読めません');
+  const cutBar = d.similar.length ? `<div class="mk-filter mk-cuts"><span class="mk-cut-label">切り口</span><span class="seg" role="group" aria-label="実績の切り口">${cuts.map(([k, l, n, ok]) =>
+    `<button type="button" class="mk-cut" data-cut="${k}" aria-pressed="${mkCut === k}"${ok ? '' : ` disabled title="${why(k)}"`}>${l} <b>${ok ? n : '—'}</b></button>`).join('')}</span></div>` : '';
+  const cutName = { year: '同じ年式', grade: '同じグレード', yg: '同じ年式×グレード' }[mkCut] || '';
   const venueBar = venues.length > 1 ? `<div class="mk-filter"><label>会場 <select class="mk-venuesel"><option value="">すべて</option>${venues.map((v) => `<option${v === mkVenue ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label></div>` : '';
-  const count = mkVenue ? `${sim.length}件／全${d.similar.length}件中` : `${d.similar.length}件`;
+  const count = mkVenue || mkCut ? `${sim.length}件／全${d.similar.length}件中` : `${d.similar.length}件`;
   return `<div class="mk-title"><button type="button" class="mk-close" aria-label="実績を閉じる">✕ 閉じる</button>📈 実績　型式 <b>${esc(d.type)}</b>${d.months ? `　<span class="mk-period-note">（直近${d.months}ヶ月）</span>` : ''}</div>
     ${venueBar}
-    ${stat ? `<div class="mk-stat">${mkVenue ? esc(mkVenue) + 'の' : ''}似た車両の落札 <b>${stat.n}</b> 台：中央値 <b>${man(stat.median)}</b>・平均 <b>${man(stat.avg)}</b>（${man(stat.min)} 〜 ${man(stat.max)}）</div>` : ''}
+    ${cutBar}
+    ${stat ? `<div class="mk-stat">${mkVenue ? esc(mkVenue) + 'の' : ''}${cutName ? cutName + 'の' : '似た車両の'}落札 <b>${stat.n}</b> 台：中央値 <b>${man(stat.median)}</b>・平均 <b>${man(stat.avg)}</b>（${man(stat.min)} 〜 ${man(stat.max)}）</div>` : ''}
     ${own.length ? `<div class="mk-sub">この車両の過去の出品</div>${table('own', own, 'own')}` : ''}
-    ${d.similar.length ? `<div class="mk-sub">同じ型式の実績（${count}）</div>${sim.length ? table('sim', sim, '') : '<p class="mk-none">この会場の実績はありません</p>'}` : ''}
+    ${d.similar.length ? `<div class="mk-sub">同じ型式の実績（${count}）</div>${sim.length ? table('sim', sim, '') : `<p class="mk-none">${mkCut ? '条件に合う' : 'この会場の'}実績はありません</p>`}` : ''}
     <div class="mk-more">↓ 下に続きがあります（この中でスクロールできます）</div>`;
 }
 
@@ -1237,7 +1261,7 @@ async function showMarket(anchor, id) {
   if (!it) return;
   mkAnchor = anchor;
   if (popFor === id && !pop.hidden) return; // すでに表示中の車両は作り直さない（スクロール位置が先頭に戻ってしまうため）
-  if (popFor !== id) { mkSort = MK_DEFAULT(); mkVenue = ''; } // 別の車両を開いたら並べ替え・絞り込みを戻す
+  if (popFor !== id) { mkSort = MK_DEFAULT(); mkVenue = ''; mkCut = ''; } // 別の車両を開いたら並べ替え・絞り込みを戻す
   popFor = id;
   pop.innerHTML = '<p class="mk-none">読み込み中…</p>';
   pop.hidden = false;
@@ -1296,6 +1320,8 @@ const NEWER_FIRST = new Set(['date', 'year', 'km', 'price', 'score']); // 項目
 pop.addEventListener('click', (e) => {
   if (e.target.closest('.mk-close')) { e.stopPropagation(); hidePop(); return; }
   if (!mkCur) return;
+  const cut = e.target.closest('.mk-cut');
+  if (cut) { e.stopPropagation(); if (!cut.disabled) { mkCut = cut.dataset.cut; rerenderMarket(); } return; } // 切り口（年式・グレード）
   const dir = e.target.closest('.mk-dir');
   if (dir) { // スマホ：昇順⇔降順
     e.stopPropagation();

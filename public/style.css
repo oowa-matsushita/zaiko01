@@ -364,6 +364,11 @@ button, .scan-btn, .date-box, .menu, .mic, .toggle { border-radius: 0 !important
 .mk-filter { margin: 0 0 6px; }
 .mk-filter label { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--muted); }
 .mk-filter select { width: auto; padding: 3px 8px; border-radius: 0; font-size: .9rem; }
+.mk-cuts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mk-cut-label { font-size: .9rem; color: var(--muted); }
+.mk-cuts .seg { flex-wrap: wrap; }
+.mk-cut { padding: 3px 8px; font-size: .85rem; }
+.mk-cut:disabled { opacity: .45; cursor: not-allowed; }
 .mk-tbl td.w { white-space: normal; min-width: 4em; }
 .mk-tbl td.r { text-align: right; } .mk-tbl td.c { text-align: center; } .mk-tbl td.b { font-weight: 700; }
 .mk-tbl.own td { background: var(--sel); }
