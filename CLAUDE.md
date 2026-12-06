@@ -13,6 +13,7 @@
 - `src/api/items.js`, `item.js` … 在庫の一覧・登録・更新・削除
 - `src/api/import.js` … 在庫CSV取り込み（車台番号が同じ車両は上書きしない。予定価格・グレードだけ上書き可。登録番号は、空なら入れ、変わっていたら元を残して `plate_no_new`（変更後の登録番号）に入れる）
 - `src/api/market.js` … AA結果（オークション結果）の取り込み・一覧・相場表示。`/api/market-replace`（全部消して入れ直す）・`/api/market-summary`（件数確認）は Claude 用
+- `src/api/contracts.js` … 契約書データベース（D1 `keiyaku-master`＝バインディング `KEIYAKU`）。MMS の D1（`MMS_DB`＝car-auction-db、読むだけ）と実績から写す。個人のお客様の名前は保存しない
 - `src/api/backup.js` … 全データのバックアップ（JSON）と、空のサイトへの復元
 - `src/api/ocr_plate.js` … コーションプレート写真から車台番号・カラーコード読み取り（Workers AI）
 - `public/` … 画面（ビルド不要の素の HTML/CSS/JS）。`index.html`=在庫一覧、`aa.html`=AA結果、`upload.html`=アップロード

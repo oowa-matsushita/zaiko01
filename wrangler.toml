@@ -20,6 +20,18 @@ database_name = "zaiko01-db"
 database_id = "3903c653-36c5-47d0-b92e-cbdb48334bd8"
 migrations_dir = "migrations"
 
+# 契約書データベース（買取在庫と MMS で共用。個人のお客様の名前は入れない）
+[[d1_databases]]
+binding = "KEIYAKU"
+database_name = "keiyaku-master"
+database_id = "03dbc4de-ebfe-452d-b0d7-979bbd8d64c0"
+
+# MMS（car-auction-db）のデータベース。契約書データベースへ写すために「読むだけ」で使う
+[[d1_databases]]
+binding = "MMS_DB"
+database_name = "car-auction-db"
+database_id = "019ec975-0d2e-4ac5-a707-73ff6b1e23d9"
+
 # コーションプレートの読み取りに使う Workers AI
 [ai]
 binding = "AI"

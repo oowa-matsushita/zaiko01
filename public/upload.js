@@ -178,3 +178,38 @@ $('#restore-file').addEventListener('change', async (e) => {
     msg.textContent = `復元できませんでした：${err.message}`;
   }
 });
+
+// ---- 契約書データベース（keiyaku-master） ----
+const KIND = { retail: '小売', wholesale: '業販', auction: 'オークション', other: 'その他' };
+async function loadContractsStat() {
+  const el = $('#contracts-stat');
+  try {
+    const r = await fetch('/api/contracts-summary');
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    el.innerHTML = d.total
+      ? `合計 <b>${d.total.toLocaleString('ja-JP')}</b> 件（` + d.kinds.map((k) => `${KIND[k.kind] || k.kind} ${k.n.toLocaleString('ja-JP')}件`).join('・') + `）　期間 ${d.kinds.reduce((a, k) => (a && a < k.from_date ? a : k.from_date), '')}〜${d.kinds.reduce((a, k) => (a > k.to_date ? a : k.to_date), '')}　最終反映 ${esc(d.updated_at || '')}`
+      : 'まだ契約書は入っていません。下のボタンで反映してください。';
+  } catch (e) { el.textContent = '件数を読めませんでした：' + e.message; }
+}
+$('#btn-contracts-sync').addEventListener('click', async (ev) => {
+  const btn = ev.currentTarget;
+  const msg = $('#contracts-msg');
+  btn.disabled = true;
+  try {
+    for (const [step, label] of [['mms', 'MMS の販売データ'], ['aa', 'このサイトの実績']]) {
+      let offset = 0;
+      for (;;) {
+        msg.textContent = `${label}を反映しています…（${offset.toLocaleString('ja-JP')} 件済み）`;
+        const d = await api('/api/contracts-sync', { step, offset });
+        offset = d.next;
+        if (d.done) break;
+      }
+    }
+    msg.textContent = '✅ 反映しました。';
+    await loadContractsStat();
+  } catch (e) {
+    msg.textContent = '反映できませんでした：' + e.message;
+  } finally { btn.disabled = false; }
+});
+loadContractsStat();

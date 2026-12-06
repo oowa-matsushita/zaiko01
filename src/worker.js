@@ -7,6 +7,7 @@ import * as ocrPlate from './api/ocr_plate.js';
 import * as importItems from './api/import.js';
 import * as market from './api/market.js';
 import * as backup from './api/backup.js';
+import * as contracts from './api/contracts.js';
 import { json, ensureSchema } from './lib.js';
 import { isLoggedIn, handleLogin, handleLogout, loginPage, tokenOk } from './auth.js';
 
@@ -23,6 +24,8 @@ const ROUTES = [
   [/^\/api\/market-list\/?$/, { onRequestGet: market.list }],
   [/^\/api\/market-replace\/?$/, { onRequestPost: market.replaceAll }],
   [/^\/api\/market-summary\/?$/, { onRequestGet: market.summary }],
+  [/^\/api\/contracts-sync\/?$/, { onRequestPost: contracts.sync }],
+  [/^\/api\/contracts-summary\/?$/, { onRequestGet: contracts.summary }],
   [/^\/api\/backup\/?$/, { onRequestGet: backup.download }],
   [/^\/api\/restore\/?$/, { onRequestPost: backup.restore }],
   [/^\/api\/market\/(?<id>\d+)\/?$/, { onRequestGet: market.forItem }],
