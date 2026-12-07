@@ -471,3 +471,8 @@ body.plate-mode .plate-bar { background: #fff; }
 #tbl thead th .col-rs:hover, body.col-resizing #tbl thead th .col-rs { background: rgb(255 255 255 / .35); }
 #tbl thead th .col-rs::after { content: ""; position: absolute; top: 25%; bottom: 25%; right: 3px; border-right: 1px solid rgb(255 255 255 / .45); }
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
+
+/* サイト名：MBS（MatsushitaBuyingStock） */
+.top h1.site-name { letter-spacing: .06em; }
+.top h1.site-name small { font-size: .8rem; font-weight: 400; letter-spacing: .02em; color: var(--muted); margin-left: 6px; }
+@media (max-width: 600px) { .top h1.site-name small { display: block; margin-left: 0; } }
