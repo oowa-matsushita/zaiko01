@@ -22,7 +22,7 @@
   </header>
 
   <section class="up-box" id="drop">
-    <p class="up-title">在庫データ、またはオークション結果（相場）のCSVを選んでください</p>
+    <p class="up-title">在庫データ・契約書（契約一覧表集計）・オークション結果のCSVを選んでください</p>
     <p id="last-import" class="muted up-note"></p>
     <label class="scan-btn up-btn">
       <input id="file" type="file" accept=".csv,text/csv" hidden>
@@ -39,6 +39,11 @@
   <section id="auction-box" class="auction-box" hidden>
     <p id="auction-summary"></p>
     <button id="btn-auction" class="primary">相場データを取り込む</button>
+  </section>
+
+  <section id="contract-box" class="auction-box" hidden>
+    <p id="contract-summary"></p>
+    <button id="btn-contract" class="primary">契約書を取り込む</button>
   </section>
 
   <section id="preview" hidden>

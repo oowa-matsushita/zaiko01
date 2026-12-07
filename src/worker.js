@@ -25,6 +25,7 @@ const ROUTES = [
   [/^\/api\/market-replace\/?$/, { onRequestPost: market.replaceAll }],
   [/^\/api\/market-summary\/?$/, { onRequestGet: market.summary }],
   [/^\/api\/contracts-sync\/?$/, { onRequestPost: contracts.sync }],
+  [/^\/api\/contracts-import\/?$/, { onRequestPost: contracts.importCsv }],
   [/^\/api\/contracts-summary\/?$/, { onRequestGet: contracts.summary }],
   [/^\/api\/backup\/?$/, { onRequestGet: backup.download }],
   [/^\/api\/restore\/?$/, { onRequestPost: backup.restore }],

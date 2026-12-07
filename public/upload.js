@@ -1,4 +1,4 @@
-import { decodeCsv, parseCsv, csvToItems, isAuctionCsv, auctionToRows } from '/import-parse.js';
+import { decodeCsv, parseCsv, csvToItems, isAuctionCsv, auctionToRows, isContractCsv, contractToRows } from '/import-parse.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -34,6 +34,9 @@ async function readFile(file) {
   try {
     const rows = parseCsv(decodeCsv(await file.arrayBuffer()));
     // オークション結果（相場）のCSVなら別の取り込みへ
+    $('#contract-box').hidden = true;
+    // 契約書CSV（契約一覧表集計）なら契約書の取り込みへ
+    if (isContractCsv(rows)) { $('#auction-box').hidden = true; await readContract(rows); return; }
     if (isAuctionCsv(rows)) { await readAuction(rows); return; }
     $('#auction-box').hidden = true;
     items = csvToItems(rows);
@@ -155,6 +158,39 @@ $('#btn-auction').addEventListener('click', async () => {
     const r = await api('/api/market-import', { rows: auctionRows, file_name: fileName, dry_run: false });
     $('#auction-summary').innerHTML = `✅ 相場データを <b>${r.new}</b> 件取り込みました（取り込み済み ${r.duplicate} 件はスキップ）。<a href="/">在庫一覧を見る</a>`;
     btn.textContent = '取り込み完了';
+  } catch (e) {
+    toast(`取り込めませんでした：${e.message}`, true);
+    btn.disabled = false;
+  }
+});
+
+// ---- 契約書CSV（契約一覧表集計）の取り込み ----
+// 契約書データベース（keiyaku-master）に入れ、オークション会社への販売分は「実績」にも足す
+let contractRows = [];
+async function readContract(rows) {
+  contractRows = contractToRows(rows);
+  if (!contractRows.length) throw new Error('契約書のデータがありません');
+  $('#preview').hidden = true;
+  const r = await api('/api/contracts-import', { rows: contractRows, dry_run: true });
+  const dates = [...new Set(contractRows.map((x) => x.contract_date))].sort();
+  const n = (k) => contractRows.filter((x) => x.kind === k).length;
+  $('#contract-box').hidden = false;
+  $('#contract-summary').innerHTML = `契約書のCSVです（${esc(fileName)}）<br>
+    全 <b>${contractRows.length}</b> 件・日付 ${esc(dates[0])} 〜 ${esc(dates[dates.length - 1])}（小売 ${n('retail')}・業販 ${n('wholesale')}・オークション ${n('auction')}）<br>
+    <span class="pill st-new">実績に新しく入るオークション分 ${r.auction_new} 件</span>
+    <span class="muted small">同じ契約がすでにあれば、上書きして更新します。個人のお客様の名前は保存しません。</span>`;
+  $('#btn-contract').disabled = false;
+  $('#btn-contract').textContent = `契約書 ${contractRows.length} 件を取り込む`;
+}
+$('#btn-contract').addEventListener('click', async () => {
+  const btn = $('#btn-contract');
+  btn.disabled = true;
+  btn.textContent = '取り込んでいます…';
+  try {
+    const r = await api('/api/contracts-import', { rows: contractRows, file_name: fileName, dry_run: false });
+    $('#contract-summary').innerHTML = `✅ 契約書を取り込みました：新規 <b>${r.added}</b> 件・更新 ${r.updated} 件。実績（相場）に <b>${r.auction_added}</b> 件追加。<a href="/">在庫一覧を見る</a>`;
+    btn.textContent = '取り込み完了';
+    loadContractsStat();
   } catch (e) {
     toast(`取り込めませんでした：${e.message}`, true);
     btn.disabled = false;

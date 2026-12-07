@@ -138,3 +138,72 @@ export function auctionToRows(rows) {
     return o;
   }).filter((o) => o.auction_date && o.lot_no);
 }
+
+// ---- 契約書CSV（社内システムの「契約一覧表集計」。小売・業販・オークション会社への販売がすべて入っている） ----
+// 見出しに「伝票No」「車輛本体価格」があれば契約書とみなす
+export function isContractCsv(rows) {
+  const head = (rows[0] || []).map((h) => nfkc(h).replace(/\s/g, ''));
+  return head.includes('伝票No') && head.includes('車輛本体価格');
+}
+
+const AUCTION_RE = /USS|ジェイボーイ/i;
+const CORP_RE = /株式会社|有限会社|合同会社|合資会社|合名会社|[(（][株有][)）]|㈱|㈲|法人|組合|協会/;
+const BIZ_RE = /オート|モータ|自動車|カー|商会|商事|店|ショップ|ガレージ|garage|auto|car|motor|サービス|販売|工業|整備|ボディ|担当/i;
+const NAMEPART = '[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー々]{1,6}';
+const PERSON_RE = new RegExp(`^${NAMEPART}\\s+${NAMEPART}$`, 'u');
+
+// 顧客名から個人名を除く：小売は法人格のある名前だけ、業販・オークションは「姓 名」の形の名前を除く。
+// 「■稟議まち」などのメモ、「代表取締役〇〇」などの代表者名は落とす
+export function safeCustomer(name, kind) {
+  let s = nfkc(name).replace(/■.*$/, '').replace(/\s*(代表取締役|代表者|代表).*$/, '').trim();
+  if (!s) return null;
+  if (AUCTION_RE.test(s) || CORP_RE.test(s)) return s;
+  if (kind === 'retail') return null;
+  if (PERSON_RE.test(s) && !BIZ_RE.test(s)) return null;
+  return s;
+}
+export const isAuctionCustomer = (name) => AUCTION_RE.test(nfkc(name));
+export const auctionVenue = (name) => (/静岡/.test(nfkc(name)) ? '静岡' : AUCTION_RE.test(nfkc(name)) ? '名古屋' : null);
+
+// 令和08年12月01日 / 2026/12/01 → 2026-12-01
+function contractDate(s) {
+  const t = nfkc(s);
+  let m = t.match(/^(令和|平成)(\d+)年(\d+)月(\d+)日/);
+  if (m) return `${Number(m[2]) + (m[1] === '令和' ? 2018 : 1988)}-${m[3].padStart(2, '0')}-${m[4].padStart(2, '0')}`;
+  m = t.match(/^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})/);
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
+}
+// 初度「平成28年10月」「H28/10」→ H28/10（相場の年式の形）
+function shortReg(s) {
+  const t = nfkc(s);
+  const m = t.match(/(令和|平成|昭和|[RHS])\s*(\d{1,2})[年/.-]\s*(\d{1,2})/);
+  return m ? `${{ 令和: 'R', 平成: 'H', 昭和: 'S' }[m[1]] || m[1]}${Number(m[2])}/${Number(m[3])}` : (t || null);
+}
+
+// 契約書CSV → [{ slip_no, contract_date, kind, channel, customer(個人名なし), venue, car_name, grade, model_code, first_reg, mileage_km, color, price, discount, cost, staff }]
+export function contractToRows(rows) {
+  const head = rows[0].map((h) => nfkc(h).replace(/\s/g, ''));
+  const col = (...names) => head.findIndex((h) => names.includes(h));
+  const ix = {
+    slip: col('伝票No'), date: col('日付', '契約日'), cust: col('顧客名'), car: col('愛称名', '車名'), price: col('車輛本体価格'),
+    disc: col('本体値引'), cost: col('本体価格原価'), model: col('型式'), grade: col('グレード'), km: col('走行距離'),
+    color: col('ボディー色', 'ボディ色', '色'), staff: col('担当者名', '担当者'), reg: col('初度', '初度登録', '初年度登録'),
+  };
+  const get = (r, k) => (ix[k] >= 0 ? nfkc(r[ix[k]]) : '');
+  const num = (r, k) => { const v = get(r, k).replace(/[,円]/g, ''); return /^-?\d+$/.test(v) ? Number(v) : null; };
+  return rows.slice(1).map((r) => {
+    const cust = get(r, 'cust');
+    const staff = get(r, 'staff');
+    const auction = isAuctionCustomer(cust);
+    const kind = auction ? 'auction' : /^業販/.test(staff) ? 'wholesale' : 'retail';
+    return {
+      slip_no: get(r, 'slip'), contract_date: contractDate(get(r, 'date')), kind, channel: auction ? 'exclude' : kind,
+      customer: safeCustomer(cust, kind), venue: auction ? auctionVenue(cust) : null,
+      car_name: get(r, 'car'), grade: get(r, 'grade') || null,
+      model_code: get(r, 'model').toUpperCase().replace(/\s/g, '').replace(/^[A-Z0-9]{2,4}-/, '') || null,
+      first_reg: ix.reg >= 0 ? shortReg(get(r, 'reg')) : null,
+      mileage_km: num(r, 'km'), color: get(r, 'color') || null, price: num(r, 'price'), discount: num(r, 'disc'),
+      cost: num(r, 'cost'), staff: staff || null,
+    };
+  }).filter((o) => o.slip_no && o.contract_date);
+}

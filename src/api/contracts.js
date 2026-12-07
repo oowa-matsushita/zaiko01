@@ -1,11 +1,13 @@
 import { json } from '../lib.js';
 import { ensureMarketTable } from './market.js';
+import { safeCustomer, isAuctionCustomer, auctionVenue } from '../../public/import-parse.js';
 
 // 契約書データベース（D1「keiyaku-master」、バインディング KEIYAKU）
 // 買取在庫（このサイト）と MMS（car-auction-db）の両方から参照する、契約書だけの置き場。
 // - 個人のお客様の名前は保存しない（法人名・オークション会社・業者名だけ残す）
 // - 金額は円。走行距離は km
 //
+// POST /api/contracts-import { rows, file_name, dry_run }  契約書CSV（ブラウザで変換済み）の取り込み。オークション分は実績にも足す
 // POST /api/contracts-sync  { step: 'mms'|'aa', offset }  MMS の販売データ・このサイトの実績から作り直す（何度でも可）
 // GET  /api/contracts-summary                             件数の確認
 
@@ -36,35 +38,30 @@ export async function ensureContractsTable(db) {
   ]);
 }
 
-const AUCTION = /USS|ジェイボーイ|ｼﾞｪｲﾎﾞｰｲ/i;
-const CORP = /株式会社|有限会社|合同会社|合資会社|合名会社|[(（][株有][)）]|㈱|㈲|法人|組合|協会/;
-const BIZ = /オート|モータ|自動車|カー|ｶｰ|商会|商事|店|ショップ|ガレージ|garage|auto|car|motor|サービス|販売|工業|整備|ボディ|代表|担当/i;
-const NAMEPART = '[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー]{1,6}';
-const PERSON = new RegExp(`^${NAMEPART}[\\s　]+${NAMEPART}$`, 'u');
-
-// 個人名は残さない：小売は法人格のある名前だけ、業販・オークションは「姓 名」の形の名前を除く
-export function safeCustomer(name, kind) {
-  const s = String(name ?? '').trim();
-  if (!s) return null;
-  if (AUCTION.test(s) || CORP.test(s)) return s;
-  if (kind === 'retail') return null;
-  if (PERSON.test(s) && !BIZ.test(s)) return null;
-  return s;
-}
-
-const auctionVenue = (customer) => (/静岡/.test(customer || '') ? '静岡' : /ジェイボーイ|ｼﾞｪｲﾎﾞｰｲ|名古屋/.test(customer || '') ? '名古屋' : null);
 const nz = (v) => (v === '' || v === undefined ? null : v);
 
 const UPSERT_COLS = ['slip_no', 'contract_date', 'delivery_date', 'kind', 'channel', 'customer', 'venue', 'car_name', 'grade',
   'model_code', 'first_reg', 'mileage_km', 'color', 'chassis_no', 'stock_no', 'price', 'discount', 'sales_amount', 'cost',
   'staff', 'is_new', 'source', 'source_file'];
 
-// 同じ契約（伝票No・契約日・車名）がすでにあれば、空でない値で上書きする（空の値では消さない）
-const upsert = (db, r) => db.prepare(
-  `INSERT INTO contracts (${UPSERT_COLS.join(', ')}) VALUES (${UPSERT_COLS.map((_, i) => `?${i + 1}`).join(', ')})
-   ON CONFLICT (slip_no, contract_date, car_name) DO UPDATE SET
-   ${UPSERT_COLS.slice(3).map((c) => `${c} = COALESCE(excluded.${c}, ${c})`).join(', ')}, updated_at = datetime('now', '+9 hours')`
-).bind(...UPSERT_COLS.map((c) => nz(r[c])));
+// 同じ契約かどうか：伝票No・契約日が同じで、車名か本体価格が同じ（伝票Noは小売と業販で重なることがあるため）
+const MATCH = 'slip_no = ?1 AND contract_date = ?2 AND (car_name = ?3 OR price IS ?4)';
+// あれば空でない値で上書き（空の値では消さない）、無ければ足す
+function writeContract(db, r) {
+  const v = UPSERT_COLS.map((c) => nz(r[c]));
+  const key = [r.slip_no, r.contract_date, r.car_name || '', nz(r.price)];
+  const set = UPSERT_COLS.slice(3).filter((c) => c !== 'car_name')
+    .map((c) => `${c} = COALESCE(?${UPSERT_COLS.indexOf(c) + 5}, ${c})`).join(', ');
+  return [
+    db.prepare(`UPDATE contracts SET ${set}, updated_at = datetime('now', '+9 hours') WHERE ${MATCH}`).bind(...key, ...v),
+    db.prepare(`INSERT OR IGNORE INTO contracts (${UPSERT_COLS.join(', ')})
+      SELECT ${UPSERT_COLS.map((_, i) => `?${i + 5}`).join(', ')} WHERE NOT EXISTS (SELECT 1 FROM contracts WHERE ${MATCH})`).bind(...key, ...v),
+  ];
+}
+async function writeAll(db, rows) {
+  const stmts = rows.flatMap((r) => writeContract(db, r));
+  for (let i = 0; i < stmts.length; i += 100) await db.batch(stmts.slice(i, i + 100));
+}
 
 const CHUNK = 1500;
 
@@ -76,14 +73,14 @@ async function syncMms(env, offset) {
       ORDER BY rowid LIMIT ?1 OFFSET ?2`
   ).bind(CHUNK, offset).all();
   const rows = results.map((r) => {
-    const isAuction = AUCTION.test(r.customer || '');
+    const isAuction = isAuctionCustomer(r.customer || '');
     const kind = isAuction ? 'auction' : r.channel === 'retail' || r.channel === 'wholesale' ? r.channel : 'other';
     return {
       ...r, kind, customer: safeCustomer(r.customer, kind), venue: isAuction ? auctionVenue(r.customer) : null,
       car_name: r.car_name || '', mileage_km: r.mileage, source: 'mms', source_file: r.filename,
     };
   });
-  for (let i = 0; i < rows.length; i += 100) await env.KEIYAKU.batch(rows.slice(i, i + 100).map((r) => upsert(env.KEIYAKU, r)));
+  await writeAll(env.KEIYAKU, rows);
   return { done: results.length < CHUNK, next: offset + results.length, count: results.length };
 }
 
@@ -125,6 +122,47 @@ export async function sync({ request, env }) {
   if (body.step === 'aa') return json({ step: 'aa', ...(await syncAuction(env, offset)) });
   if (!env.MMS_DB) return json({ error: 'MMS のデータベース（MMS_DB）がつながっていません' }, 500);
   return json({ step: 'mms', ...(await syncMms(env, offset)) });
+}
+
+// 契約書CSVの取り込み
+export async function importCsv({ request, env }) {
+  if (!env.KEIYAKU) return json({ error: '契約書データベース（KEIYAKU）がつながっていません' }, 500);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'JSONを送ってください' }, 400); }
+  const rows = Array.isArray(body.rows) ? body.rows : [];
+  if (!rows.length) return json({ error: '契約書がありません' }, 400);
+  if (rows.length > 5000) return json({ error: '一度に取り込めるのは5000件までです' }, 400);
+  const bad = rows.findIndex((r) => !r || !r.slip_no || !/^\d{4}-\d{2}-\d{2}$/.test(r.contract_date || ''));
+  if (bad >= 0) return json({ error: `${bad + 1} 件目：伝票No・日付が読めません` }, 400);
+  await ensureContractsTable(env.KEIYAKU);
+  await ensureMarketTable(env.DB);
+  const file = String(body.file_name || '').slice(0, 200);
+  // 念のためサーバーでも個人名を落とす
+  const clean = rows.map((r) => ({ ...r, customer: safeCustomer(r.customer, r.kind), source: 'csv', source_file: file }));
+  const auction = clean.filter((r) => r.kind === 'auction' && r.venue);
+  // 実績（相場）にまだ無いオークション分（開催日・会場・出品番号で判定。前に入れた金額は残す）
+  const keys = auction.map((r) => `${r.contract_date}|${r.venue}|${r.slip_no}`);
+  const have = new Set();
+  for (let i = 0; i < keys.length; i += 30) {
+    const part = auction.slice(i, i + 30);
+    const { results } = await env.DB.prepare(
+      `SELECT auction_date || '|' || venue || '|' || lot_no AS k FROM auction_results WHERE ${part.map((_, j) => `(auction_date = ?${j * 3 + 1} AND venue = ?${j * 3 + 2} AND lot_no = ?${j * 3 + 3})`).join(' OR ')}`
+    ).bind(...part.flatMap((r) => [r.contract_date, r.venue, r.slip_no])).all();
+    results.forEach((x) => have.add(x.k));
+  }
+  const newAuction = auction.filter((r, i) => !have.has(keys[i]));
+  const known = await env.KEIYAKU.prepare('SELECT COUNT(*) AS n FROM contracts').first();
+  if (body.dry_run) return json({ dry_run: true, contracts: clean.length, auction: auction.length, auction_new: newAuction.length, total_before: known.n });
+  await writeAll(env.KEIYAKU, clean);
+  const ins = newAuction.map((r) => env.DB.prepare(
+    `INSERT OR IGNORE INTO auction_results (auction_date, venue, lot_no, year, model_name, grade, mileage_k, color, type_code, price_k, result)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, '落札')`
+  ).bind(r.contract_date, r.venue, r.slip_no, nz(r.first_reg), r.car_name || null, nz(r.grade),
+    r.mileage_km == null ? null : Math.round(r.mileage_km / 1000), nz(r.color), nz(r.model_code),
+    r.price == null ? null : Math.round(r.price / 1000)));
+  for (let i = 0; i < ins.length; i += 100) await env.DB.batch(ins.slice(i, i + 100));
+  const after = await env.KEIYAKU.prepare('SELECT COUNT(*) AS n FROM contracts').first();
+  return json({ contracts: clean.length, added: after.n - known.n, updated: clean.length - (after.n - known.n), auction_added: ins.length });
 }
 
 export async function summary({ env }) {
