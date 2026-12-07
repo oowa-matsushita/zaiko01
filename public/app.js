@@ -1104,13 +1104,16 @@ const FONT_MAX = 1.0, FONT_MIN = 0.78;
 function fitTable() {
   const wrap = $('.table-wrap'), tbl = $('#tbl');
   if (!wrap || !tbl) return;
+  // 文字の大きさは、列の幅を変えていない状態で決める（列の幅を広げても狭めても、文字の大きさは変わらない）
+  const custom = widthStyle.textContent;
+  widthStyle.textContent = '';
   let size = FONT_MAX;
   tbl.style.fontSize = size + 'rem';
-  // 列の幅を自分で変えているときは、文字の自動縮小をしない（決めた幅のまま横スクロールで見る）
-  while (!Object.keys(colWidths).length && tbl.scrollWidth > wrap.clientWidth + 1 && size > FONT_MIN) {
+  while (tbl.scrollWidth > wrap.clientWidth + 1 && size > FONT_MIN) {
     size = Math.max(FONT_MIN, +(size - 0.03).toFixed(2));
     tbl.style.fontSize = size + 'rem';
   }
+  widthStyle.textContent = custom;
   updateStickyHead();
   updateScrollHints();
 }
