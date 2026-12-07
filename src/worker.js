@@ -33,6 +33,7 @@ const ROUTES = [
 ];
 // トークン（Claude 用）で使える API
 const TOKEN_PATHS = /^\/api\/market-(import|replace|summary|list|counts)\/?$/;
+const PUBLIC_FILES = new Set(['/mbs-logo.webp', '/favicon.png']);
 const METHOD = { GET: 'onRequestGet', POST: 'onRequestPost', PUT: 'onRequestPut', PATCH: 'onRequestPatch', DELETE: 'onRequestDelete' };
 
 export default {
@@ -40,6 +41,8 @@ export default {
     const { pathname } = new URL(request.url);
 
     // ---- ログイン ----
+    // ロゴ・アイコンはログイン画面でも使うので、ログインしていなくても返す
+    if (PUBLIC_FILES.has(pathname)) return env.ASSETS.fetch(request);
     if (pathname === '/login') {
       return (await isLoggedIn(request, env)) ? Response.redirect(new URL('/', request.url), 303) : loginPage(env);
     }

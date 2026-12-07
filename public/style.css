@@ -473,6 +473,8 @@ body.plate-mode .plate-bar { background: #fff; }
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
 
 /* サイト名：MBS（MatsushitaBuyingStock） */
-.top h1.site-name { letter-spacing: .06em; }
-.top h1.site-name small { font-size: .8rem; font-weight: 400; letter-spacing: .02em; color: var(--muted); margin-left: 6px; }
-@media (max-width: 600px) { .top h1.site-name small { display: block; margin-left: 0; } }
+.top h1.site-name { line-height: 0; }
+.top h1.site-name img { display: block; height: 46px; width: auto; }
+@media (max-width: 600px) { .top h1.site-name img { height: 34px; } }
+/* 暗い画面設定のときは、ロゴの白い背景が浮かないように角を丸めて余白を付ける */
+@media (prefers-color-scheme: dark) { .top h1.site-name img { background: #fff; padding: 3px 6px; border-radius: 4px; } }

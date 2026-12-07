@@ -1,6 +1,6 @@
 # zaiko01 — 中古車 買取在庫管理（Claude 向けの引き継ぎメモ）
 
-サイト名は **MBS（MatsushitaBuyingStock）**（2026-12-07 から。画面の見出し・タブの題名・ログイン画面）。
+サイト名は **MBS（MatsushitaBuyingStock）**（2026-12-07 から。画面の見出し・タブの題名・ログイン画面）。ロゴは `public/mbs-logo.webp`、タブのアイコンは `public/favicon.png`（どちらもログイン前でも表示できるよう `src/worker.js` の PUBLIC_FILES に入れてある）。
 
 **最初に `docs/HANDOVER.md` を読むこと**（これまでのやり取り・決まりごと・未完了の作業のまとめ）。
 
