@@ -224,6 +224,61 @@ const layoutAll = () => (state.plateMode
     return sw;
   })
   : LAYOUTS[1]);
+// ---- 列の幅（Excelのように、見出しの右端をドラッグして変える。ブラウザごとに覚える） ----
+let colWidths = {};
+try { colWidths = JSON.parse(localStorage.getItem('zaiko-col-widths') || '{}') || {}; } catch { colWidths = {}; }
+let colResizedAt = 0;
+const widthStyle = document.createElement('style');
+document.head.appendChild(widthStyle);
+function applyColWidths() {
+  widthStyle.textContent = Object.entries(colWidths)
+    .filter(([k, w]) => /^[a-z_]+$/.test(k) && Number.isFinite(w))
+    .map(([k, w]) => `#tbl th[data-key="${k}"], #tbl td[data-key="${k}"]:not(.editing) { width: ${w}px; min-width: ${w}px; max-width: ${w}px; overflow: hidden; ${k === 'notes'
+      ? 'white-space: normal; overflow-wrap: anywhere;' : 'white-space: nowrap; text-overflow: ellipsis;'} }`).join('\n');
+}
+function saveColWidths() {
+  try { localStorage.setItem('zaiko-col-widths', JSON.stringify(colWidths)); } catch { /* 無視 */ }
+  applyColWidths();
+}
+applyColWidths();
+let resizing = null;
+document.addEventListener('pointerdown', (e) => {
+  const h = e.target.closest('#tbl .col-rs');
+  if (!h) return;
+  e.preventDefault();
+  e.stopPropagation();
+  resizing = { k: h.dataset.rs, x: e.clientX, w: h.closest('th').getBoundingClientRect().width, id: e.pointerId };
+  document.body.classList.add('col-resizing');
+});
+document.addEventListener('pointermove', (e) => {
+  if (!resizing || e.pointerId !== resizing.id) return;
+  colWidths[resizing.k] = Math.max(36, Math.round(resizing.w + e.clientX - resizing.x));
+  applyColWidths();
+  updateFreeze();
+});
+const endResize = () => {
+  if (!resizing) return;
+  resizing = null;
+  colResizedAt = Date.now();
+  document.body.classList.remove('col-resizing');
+  saveColWidths();
+  renderColsMenu();
+  fitTable();
+};
+document.addEventListener('pointerup', endResize);
+document.addEventListener('pointercancel', endResize);
+// つまみをダブルクリック：その列だけ元の幅に戻す
+document.addEventListener('dblclick', (e) => {
+  const h = e.target.closest('#tbl .col-rs');
+  if (!h) return;
+  e.stopPropagation();
+  delete colWidths[h.dataset.rs];
+  colResizedAt = Date.now();
+  saveColWidths();
+  renderColsMenu();
+  fitTable();
+}, true);
+
 const sortState = { key: 'id', dir: -1 };
 // 並び替え用の値（マイルは km に換算して比較）
 // 和暦（昭和・平成・令和）の年月を並び替え用の数値に（例：平成24年06月 → 201206）
@@ -326,7 +381,7 @@ function renderHead() {
     const label = k === 'id' && state.plateMode ? '選択' : COL[k].label; // ナンバー外し依頼中は No. をチェック欄に
     const arrow = sortState.key === k ? (sortState.dir > 0 ? '▲' : '▼') : '';
     const span = (k === 'id' && rows.length > 1 ? ` rowspan="${rows.length}"` : '') + colspanAttr(cs);
-    return `<th data-key="${k}"${span} class="${cls === 'center' ? cls : ''}${r > 0 ? ' sub' : ''}${rows.length > 1 || r === 0 ? fzClass(r, i) : ''}">${label}<span class="arrow">${arrow}</span></th>`;
+    return `<th data-key="${k}"${span} class="${cls === 'center' ? cls : ''}${r > 0 ? ' sub' : ''}${rows.length > 1 || r === 0 ? fzClass(r, i) : ''}">${label}<span class="arrow">${arrow}</span>${k !== 'id' && k !== 'blank' ? `<span class="col-rs" data-rs="${k}" title="ドラッグで幅を変更（ダブルクリックで元の幅）"></span>` : ''}</th>`;
   }).join('')}</tr>`).join('');
   updateStickyHead();
 }
@@ -387,6 +442,7 @@ function render({ total }) {
 }
 
 $('#tbl thead').addEventListener('click', (e) => {
+  if (e.target.closest('.col-rs') || colResizedAt > Date.now() - 300) return; // 幅を変えた直後のクリックは並べ替えにしない
   const th = e.target.closest('th');
   if (!th) return;
   const k = th.dataset.key;
@@ -842,7 +898,7 @@ function renderColsMenu() {
   $('#btn-cols').classList.toggle('active', n > 0);
   colsMenu.innerHTML = `<p class="cols-note">表に出す列にチェック（No.と車名はいつも表示）</p>
     <div class="cols-list">${CHOOSABLE.map(([k, l]) => `<label><input type="checkbox" data-col="${k}"${hiddenCols.has(k) ? '' : ' checked'}> ${esc(l)}</label>`).join('')}</div>
-    <div class="cols-actions"><button type="button" data-cols="all">すべて表示</button><button type="button" data-cols="close" class="primary">閉じる</button></div>`;
+    <div class="cols-actions"><button type="button" data-cols="widths"${Object.keys(colWidths).length ? '' : ' disabled'}>列の幅を元に戻す</button><button type="button" data-cols="all">すべて表示</button><button type="button" data-cols="close" class="primary">閉じる</button></div>`;
 }
 function saveCols() {
   try { localStorage.setItem('zaiko-hidden-cols', JSON.stringify([...hiddenCols])); } catch { /* 無視 */ }
@@ -860,6 +916,7 @@ colsMenu.addEventListener('click', (e) => {
   const b = e.target.closest('[data-cols]');
   if (b?.dataset.cols === 'close') { colsMenu.hidden = true; $('#btn-cols').setAttribute('aria-expanded', 'false'); }
   if (b?.dataset.cols === 'all') { hiddenCols.clear(); saveCols(); }
+  if (b?.dataset.cols === 'widths') { colWidths = {}; saveColWidths(); renderColsMenu(); fitTable(); }
 });
 colsMenu.addEventListener('change', (e) => {
   const c = e.target.closest('[data-col]');
@@ -1049,7 +1106,8 @@ function fitTable() {
   if (!wrap || !tbl) return;
   let size = FONT_MAX;
   tbl.style.fontSize = size + 'rem';
-  while (tbl.scrollWidth > wrap.clientWidth + 1 && size > FONT_MIN) {
+  // 列の幅を自分で変えているときは、文字の自動縮小をしない（決めた幅のまま横スクロールで見る）
+  while (!Object.keys(colWidths).length && tbl.scrollWidth > wrap.clientWidth + 1 && size > FONT_MIN) {
     size = Math.max(FONT_MIN, +(size - 0.03).toFixed(2));
     tbl.style.fontSize = size + 'rem';
   }

@@ -465,3 +465,9 @@ body.plate-mode .plate-bar { background: #fff; }
 .menu.cols-menu button.primary { border-color: var(--accent); }
 .menu.cols-menu button + button { border-top: 1px solid var(--tline); }
 @media (max-width: 600px) { .cols-menu { position: fixed; left: 16px; right: 16px; top: 80px; width: auto; max-height: calc(100dvh - 120px); overflow: auto; } }
+
+/* 列の幅を変えるつまみ（見出しの右端） */
+#tbl thead th .col-rs { position: absolute; top: 0; right: 0; width: 9px; height: 100%; cursor: col-resize; z-index: 3; touch-action: none; }
+#tbl thead th .col-rs:hover, body.col-resizing #tbl thead th .col-rs { background: rgb(255 255 255 / .35); }
+#tbl thead th .col-rs::after { content: ""; position: absolute; top: 25%; bottom: 25%; right: 3px; border-right: 1px solid rgb(255 255 255 / .45); }
+body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
