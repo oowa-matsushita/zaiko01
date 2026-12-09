@@ -42,6 +42,8 @@ export async function onRequestGet({ request, env }) {
   const carrier = p.get('carrier');
   if (carrier === 'none') where.push("(carrier IS NULL OR carrier = '')");
   else if (carrier) { where.push(`carrier = ?${args.length + 1}`); args.push(carrier); }
+  // 廃車除く：会場が「廃車」の車両を出さない（会場が空欄の車両は出す）
+  if (p.get('no_haisha') === '1' && p.get('venue') !== '廃車') where.push("(venue IS NULL OR venue <> '廃車')");
   // 会場で絞り込み（venue=none は会場が空欄の車両）
   if (p.get('venue') === 'none') where.push("(venue IS NULL OR venue = '')");
   for (const f of ['event_date', 'shipped_date', 'venue']) {

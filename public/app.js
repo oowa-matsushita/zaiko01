@@ -26,11 +26,13 @@ const mdDate = (d) => {
   const thisYear = new Date(Date.now() + 9 * 3600e3).getUTCFullYear();
   return `${y !== thisYear ? y + '年' : ''}${m}月${day}日`;
 };
-const state = { q: '', event_date: '', shipped_date: '', beforeShip: true, own: '', venue: '', carrier: '', months: '', items: [], total: 0, plateMode: false };
+const state = { q: '', event_date: '', shipped_date: '', beforeShip: true, noHaisha: true, own: '', venue: '', carrier: '', months: '', items: [], total: 0, plateMode: false };
 const plateSel = new Set(); // ナンバー外し依頼でチェックした車両の id
 try {
   // 出庫前のみ表示は既定でオン（自分でオフにした場合だけオフのまま）
   state.beforeShip = localStorage.getItem('zaiko-before-ship-v2') !== '0';
+  // 廃車除くは既定でオン（自分でオフにした場合だけオフのまま）
+  state.noHaisha = localStorage.getItem('zaiko-no-haisha') !== '0';
   state.own = ['done', 'wait'].includes(localStorage.getItem('zaiko-own')) ? localStorage.getItem('zaiko-own') : '';
   state.venue = ['名古屋', '静岡', '廃車', 'none'].includes(localStorage.getItem('zaiko-venue')) ? localStorage.getItem('zaiko-venue') : '';
   state.carrier = localStorage.getItem('zaiko-carrier') || '';
@@ -157,6 +159,7 @@ async function load() {
   if (state.event_date) p.set('event_date', state.event_date);
   if (state.shipped_date) p.set('shipped_date', state.shipped_date);
   if (state.beforeShip) p.set('before_ship', jstToday());
+  if (state.noHaisha && state.venue !== '廃車') p.set('no_haisha', '1');
   if (state.own) p.set('own', state.own);
   if (state.venue) p.set('venue', state.venue);
   if (state.carrier) p.set('carrier', state.carrier);
@@ -432,7 +435,7 @@ function render({ total }) {
   }
   renderHead();
   if (!state.items.length) {
-    setBody(`<tbody><tr><td class="empty" colspan="${colCount()}">${state.q || state.event_date || state.shipped_date || state.beforeShip || state.own || state.venue || state.carrier ? '該当する車両がありません' : 'まだ登録がありません。「＋ 買取登録」から追加してください'}</td></tr></tbody>`);
+    setBody(`<tbody><tr><td class="empty" colspan="${colCount()}">${state.q || state.event_date || state.shipped_date || state.beforeShip || state.noHaisha || state.own || state.venue || state.carrier ? '該当する車両がありません' : 'まだ登録がありません。「＋ 買取登録」から追加してください'}</td></tr></tbody>`);
     return;
   }
   const rows = sortedItems();
@@ -707,6 +710,7 @@ function filterLabel() {
   if (state.event_date) f.push(`開催日 ${shortDate(state.event_date)}`);
   if (state.shipped_date) f.push(`出庫日 ${shortDate(state.shipped_date)}`);
   if (state.beforeShip) f.push('出庫前のみ');
+  if (state.noHaisha && state.venue !== '廃車') f.push('廃車除く');
   if (state.own === 'done') f.push('自社名済');
   if (state.own === 'wait') f.push('自社名待ち');
   if (state.venue) f.push(`会場 ${state.venue === 'none' ? '空欄' : state.venue}`);
@@ -1162,13 +1166,29 @@ periodBtns.forEach((b) => b.addEventListener('click', async () => {
 }));
 
 // ---- 会場（名古屋／静岡）で絞り込み ----
+// ---- 廃車除く（会場が「廃車」の車両を表示しない。既定でオン） ----
+// 会場で「廃車」を選んでいるときは、このボタンは効かない（押せない表示にする）
+const noHaishaBtn = $('#btn-no-haisha');
+function updateNoHaishaBtn() {
+  noHaishaBtn.setAttribute('aria-pressed', String(state.noHaisha));
+  noHaishaBtn.disabled = state.venue === '廃車';
+}
+noHaishaBtn.addEventListener('click', () => {
+  state.noHaisha = !state.noHaisha;
+  try { localStorage.setItem('zaiko-no-haisha', state.noHaisha ? '1' : '0'); } catch { /* 無視 */ }
+  updateNoHaishaBtn();
+  load();
+});
+
 const venueSel = $('#f-venue');
 venueSel.value = state.venue;
 venueSel.classList.toggle('active', !!state.venue);
+updateNoHaishaBtn();
 venueSel.addEventListener('change', () => {
   state.venue = venueSel.value;
   venueSel.classList.toggle('active', !!state.venue);
   try { localStorage.setItem('zaiko-venue', state.venue); } catch { /* 無視 */ }
+  updateNoHaishaBtn();
   load();
 });
 

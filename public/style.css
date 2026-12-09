@@ -478,3 +478,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 @media (max-width: 600px) { .top h1.site-name img { height: 34px; } }
 /* 暗い画面設定のときは、ロゴの白い背景が浮かないように角を丸めて余白を付ける */
 @media (prefers-color-scheme: dark) { .top h1.site-name img { background: #fff; padding: 3px 6px; border-radius: 4px; } }
+
+/* 廃車除く：会場で「廃車」を選んでいるときは効かないので薄く表示 */
+#btn-no-haisha:disabled { opacity: .45; cursor: not-allowed; }
+.row #btn-no-haisha { padding-left: 8px; padding-right: 8px; }
