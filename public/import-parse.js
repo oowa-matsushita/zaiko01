@@ -185,7 +185,7 @@ export function contractToRows(rows) {
   const head = rows[0].map((h) => nfkc(h).replace(/\s/g, ''));
   const col = (...names) => head.findIndex((h) => names.includes(h));
   const ix = {
-    slip: col('伝票No'), date: col('日付', '契約日'), cust: col('顧客名'), car: col('愛称名', '車名'), price: col('車輛本体価格'),
+    slip: col('伝票No'), date: col('日付', '契約日'), cust: col('顧客名'), car: col('愛称名'), maker: col('車名'), price: col('車輛本体価格'),
     disc: col('本体値引'), cost: col('本体価格原価'), model: col('型式'), grade: col('グレード'), km: col('走行距離'),
     color: col('ボディー色', 'ボディ色', '色'), staff: col('担当者名', '担当者'), reg: col('初度', '初度登録', '初年度登録'),
   };
@@ -199,8 +199,8 @@ export function contractToRows(rows) {
     return {
       slip_no: get(r, 'slip'), contract_date: contractDate(get(r, 'date')), kind, channel: auction ? 'exclude' : kind,
       customer: safeCustomer(cust, kind), venue: auction ? auctionVenue(cust) : null,
-      car_name: get(r, 'car'), grade: get(r, 'grade') || null,
-      model_code: get(r, 'model').toUpperCase().replace(/\s/g, '').replace(/^[A-Z0-9]{2,4}-/, '') || null,
+      car_name: get(r, 'car') || get(r, 'maker'), grade: get(r, 'grade') || null,
+      model_code: get(r, 'model').toUpperCase().replace(/\s/g, '').replace(/^[A-Z0-9]{1,4}-/, '') || null,
       first_reg: ix.reg >= 0 ? shortReg(get(r, 'reg')) : null,
       mileage_km: num(r, 'km'), color: get(r, 'color') || null, price: num(r, 'price'), discount: num(r, 'disc'),
       cost: num(r, 'cost'), staff: staff || null,
